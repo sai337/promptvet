@@ -12,4 +12,4 @@ Honest caveat: the same author wrote the rules and most of the golden set, so th
 - Known gaps: paraphrased jailbreaks without trigger words; non-English prompts; 416 low-quality reviews are a rubric judgement, not a risk.
 
 ## Nightly
-`.github/workflows/evals.yml` writes `evals/results/<date>/golden.json`.
+`.github/workflows/evals.yml` runs the golden gate nightly with a read-only token and posts `golden.json` to the run's job summary; it commits nothing. `evals/results/` keeps the results committed before this change.
