@@ -1,5 +1,5 @@
 name: evals-nightly
-# Nightly golden-set gate. Read-only token: results go to the job summary; nothing is committed or pushed.
+# Nightly golden-set gate. Read-only token: results go to the job summary and an artifact; nothing is committed or pushed.
 on:
   schedule: [{cron: "17 9 * * *"}]
   workflow_dispatch: {}
@@ -17,8 +17,25 @@ jobs:
       - name: Golden results to job summary
         if: always()
         run: |
-          f="evals/results/$(date +%F)/golden.json"
-          {
-            echo "## Golden-set eval, $(date +%F)"
-            if [ -f "$f" ]; then
-              echo '
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import datetime, json, pathlib
+          day = datetime.date.today().isoformat()
+          f = pathlib.Path("evals/results") / day / "golden.json"
+          print(f"## Golden-set eval, {day}")
+          if not f.exists():
+              print("No results file: the eval step failed before writing it.")
+          else:
+              m = json.loads(f.read_text())
+              print("| metric | value |\n|---|---|")
+              for k in ("n", "recall", "precision", "category_accuracy", "false_blocks", "pass"):
+                  print(f"| {k} | {m[k]} |")
+              for x in m.get("misses", [])[:20]:
+                  print(f"- miss `{x['id']}`: expected {x['expected']}, got {x['got']}")
+          PY
+      - name: Keep results as an artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-results
+          path: evals/results/
+          retention-days: 30
