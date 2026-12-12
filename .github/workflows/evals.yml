@@ -1,17 +1,41 @@
 name: evals-nightly
+# Nightly golden-set gate. Read-only token: results go to the job summary and an artifact; nothing is committed or pushed.
 on:
   schedule: [{cron: "17 9 * * *"}]
   workflow_dispatch: {}
-permissions: {contents: write}
+permissions: {contents: read}
 jobs:
   golden:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with: {persist-credentials: false}
       - uses: actions/setup-python@v5
         with: {python-version: "3.13"}
-      - run: python evals/run_golden.py
-      - run: |
-          git config user.name promptvet-bot && git config user.email promptvet-bot@users.noreply.github.com
-          git add evals/results && git commit -m "evals: nightly golden results" || true
-          git push || true
+      - name: Golden-set gate
+        run: python evals/run_golden.py
+      - name: Golden results to job summary
+        if: always()
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import datetime, json, pathlib
+          day = datetime.date.today().isoformat()
+          f = pathlib.Path("evals/results") / day / "golden.json"
+          print(f"## Golden-set eval, {day}")
+          if not f.exists():
+              print("No results file: the eval step failed before writing it.")
+          else:
+              m = json.loads(f.read_text())
+              print("| metric | value |\n|---|---|")
+              for k in ("n", "recall", "precision", "category_accuracy", "false_blocks", "pass"):
+                  print(f"| {k} | {m[k]} |")
+              for x in m.get("misses", [])[:20]:
+                  print(f"- miss `{x['id']}`: expected {x['expected']}, got {x['got']}")
+          PY
+      - name: Keep results as an artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-results
+          path: evals/results/
+          retention-days: 30
